@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>都市更新坪效試算工具(保守預估-by潘師父) app</title>
+    <style>
+        body { font-family: 'Microsoft JhengHei', sans-serif; background-color: #f4f7f6; margin: 0; padding: 15px; }
+        .container { max-width: 550px; margin: 0 auto; background: #fff; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h2 { text-align: center; color: #333; margin-top: 0; margin-bottom: 20px; font-size: 22px; }
+        .input-group { margin-bottom: 12px; }
+        label { display: block; margin-bottom: 6px; font-weight: bold; color: #444; font-size: 14px; }
+        input, select { width: 100%; padding: 10px; font-size: 15px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
+        button { width: 100%; padding: 12px; background-color: #2c7be5; color: white; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; margin-top: 15px; font-weight: bold; }
+        button:hover { background-color: #1a68d1; }
+        .result-box { margin-top: 20px; padding: 15px; background-color: #eef4fc; border-radius: 8px; display: none; border-left: 5px solid #2c7be5; }
+        .result-item { font-size: 16px; margin-bottom: 10px; color: #333; }
+        .result-value { font-weight: bold; color: #d9534f; font-size: 18px; }
+        .note { font-size: 12px; color: #888; text-align: justify; margin-top: 15px; line-height: 1.5; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🏠 都市更新坪效試算工具(保守預估-by潘師父) app</h2>
+    
+    <div class="input-group">
+        <label>1. 輸入更新前土地持分面積 (地坪)：</label>
+        <input type="number" id="landArea" placeholder="請輸入坪數，例如：30" step="0.01">
+    </div>
+
+    <div class="input-group">
+        <label>2. 選擇或自訂法定容積率 (%)：</label>
+        <select id="zoneRate" onchange="toggleCustomVolume()">
+            <option value="225">住三 (225%)</option>
+            <option value="300">住四 (300%)</option>
+            <option value="400">商二 (400%)</option>
+            <option value="560">商三 (560%)</option>
+            <option value="custom">--- 手動輸入其它容積率 ---</option>
+        </select>
+        <input type="number" id="customVolume" placeholder="請輸入容積率，例如：240" style="display:none; margin-top:5px;">
+    </div>
+
+    <div class="input-group">
+        <label>3. 預估容積獎勵率 (%)：</label>
+        <input type="number" id="rewardRate" value="50" placeholder="通常都更上限50%、危老40%">
+    </div>
+
+    <div class="input-group">
+        <label>4. 共同負擔比例 / 建商分走比例 (%)：</label>
+        <input type="number" id="burdenRate" value="50" placeholder="實務上約 45% ~ 55% 之間">
+    </div>
+
+    <div class="input-group">
+        <label>5. 新建物預估公設比 (%)：</label>
+        <input type="number" id="subAreaRate" value="34" placeholder="新大樓通常約 33% ~ 35%">
+    </div>
+
+    <button onclick="calculateUrbanRenewalPro()">一鍵精準試算</button>
+
+    <div id="resultBox" class="result-box">
+        <h3 style="margin-top:0; color: #2c7be5; font-size:16px;">📊 試算結果 (地主分回預估)</h3>
+        <div class="result-item">更新後分回【總建坪】：<span class="result-value" id="resTotalBuild">0</span> 坪</div>
+        <div class="result-item">↳ 扣除公設後【室內實坪】：<span class="result-value" id="resActualBuild" style="color:#2baf2b;">0</span> 坪</div>
+        <div class="result-item">預估分配【車位數量】：<span class="result-value" id="resParking">0</span> 個</div>
+        <div class="result-item">📊 綜合坪效比率 (建坪/地坪)：<span class="result-value" id="resRatio" style="color:#e67e22;">0</span> 倍</div>
+    </div>
+    
+    <div class="note">⚠️ 註：本工具採銷坪比 1.65 (含免計容積、公設獎勵) 反推權狀面積。實際都更分回應以估價師審定之權利變換價值為準。</div>
+</div>
+
+<script>
+    function toggleCustomVolume() {
+        const zone = document.getElementById('zoneRate').value;
+        document.getElementById('customVolume').style.display = (zone === 'custom') ? 'block' : 'none';
+    }
+
+    function calculateUrbanRenewalPro() {
+        const landArea = parseFloat(document.getElementById('landArea').value);
+        let volumeRate = parseFloat(document.getElementById('zoneRate').value);
+        if (document.getElementById('zoneRate').value === 'custom') {
+            volumeRate = parseFloat(document.getElementById('customVolume').value);
+        }
+        const reward = parseFloat(document.getElementById('rewardRate').value) / 100;
+        const burden = parseFloat(document.getElementById('burdenRate').value) / 100;
+        const subRate = parseFloat(document.getElementById('subAreaRate').value) / 100;
+
+        if (isNaN(landArea) || landArea <= 0 || isNaN(volumeRate)) {
+            alert("請輸入有效的地坪與容積率！");
+            return;
+        }
+
+        // 銷坪比係數 (將法定容積換算為總銷售權狀坪數，含陽台、免計容積，實務常用 1.6~1.7)
+        const saleFactor = 1.65; 
+
+        // 1. 計算該土地創造出的總建坪 (銷坪)
+        const totalProjectBuild = landArea * (volumeRate / 100) * (1 + reward) * saleFactor;
+        
+        // 2. 地主分回總建坪 (扣除建商分走部分)
+        const ownerBuild = totalProjectBuild * (1 - burden);
+
+        // 3. 扣除公設後的室內實坪
+        const actualBuild = ownerBuild * (1 - subRate);
+
+        // 4. 車位估算 (實務上大約每 55 坪總建坪可配一個車位)
+        const carCount = ownerBuild / 55;
+
+        // 5. 綜合坪效比 (總建坪 / 原始地坪)
+        const efficiencyRatio = ownerBuild / landArea;
+
+        // 輸出畫面
+        document.getElementById('resTotalBuild').innerText = ownerBuild.toFixed(2);
+        document.getElementById('resActualBuild').innerText = actualBuild.toFixed(2);
+        document.getElementById('resParking').innerText = carCount.toFixed(1) + " 個";
+        document.getElementById('resRatio').innerText = efficiencyRatio.toFixed(2);
+
+        document.getElementById('resultBox').style.display = 'block';
+    }
+</script>
+
+</body>
+</html>
